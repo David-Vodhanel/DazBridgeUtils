@@ -22,7 +22,9 @@
 #include <dzassetmgr.h>
 #include <dzuri.h>
 #include <dzcontentmgr.h>
-#include <dzassetmetadata.h>
+#ifndef DTU_DAZ6
+#include <dzassetmetadata.h> // removed in the Daz Studio 6 SDK; class unused here
+#endif
 #include <dzbone.h>
 #include <dzskeleton.h>
 #include <dzpresentation.h>
@@ -50,11 +52,11 @@
 
 
 #include <QtCore/qdir.h>
-#include <QtGui/qlineedit.h>
+#include <qlineedit.h>
 #include <QtNetwork/qudpsocket.h>
 #include <QtNetwork/qabstractsocket.h>
-#include <QtGui/qcheckbox.h>
-#include <QtGui/QMessageBox>
+#include <qcheckbox.h>
+#include <QMessageBox>
 #include "QtCore/qmetaobject.h"
 
 #include "DzBridgeAction.h"
@@ -112,7 +114,7 @@ void DzBridgeAction::resetToDefaults()
 		if (dzScene->getFilename().length() > 0)
 		{
 			QFileInfo fileInfo = QFileInfo(dzScene->getFilename());
-			m_sExportFilename = fileInfo.baseName().remove(QRegExp("[^A-Za-z0-9_]"));
+			m_sExportFilename = fileInfo.baseName().remove(DTU_REGEX("[^A-Za-z0-9_]"));
 		}
 		else
 		{
@@ -859,7 +861,7 @@ void DzBridgeAction::exportAsset()
 			// Override the export info for exporting this prop
 			m_sAssetType = "StaticMesh";
 			m_sExportFilename = iter.key();
-			m_sExportFilename = m_sExportFilename.remove(QRegExp("[^A-Za-z0-9_]"));
+			m_sExportFilename = m_sExportFilename.remove(DTU_REGEX("[^A-Za-z0-9_]"));
 			m_sAssetName = m_sExportFilename;
 			m_sDestinationPath = m_sRootFolder + "/" + m_sExportFilename + "/";
 			m_sDestinationFBX = m_sDestinationPath + m_sExportFilename + ".fbx";
@@ -1101,7 +1103,11 @@ void DzBridgeAction::exportNode(DzNode* Node)
 
 	 if (Exporter)
 	 {
-		  DzFileIOSettings ExportOptions;
+		  #ifdef DTU_DAZ6
+		DzFileIOSettings& ExportOptions = *(new DzFileIOSettings()); // dtor is protected in the DS6 SDK; heap-allocate
+#else
+		DzFileIOSettings ExportOptions;
+#endif
 		  ExportOptions.setBoolValue("doSelected", true);
 		  ExportOptions.setBoolValue("doVisible", false);
 		  if (m_sAssetType == "SkeletalMesh" || m_sAssetType == "StaticMesh" || m_sAssetType == "Environment")
@@ -1913,15 +1919,16 @@ void DzBridgeAction::createDualQuaternionToLinearBlendDiffMorph(const QString Ba
 	//Script->addLine("oMorphLoader.applyReverseDeformationsPose();");
 	Script->addLine("var result = oMorphLoader.createMorphFromMesh(oSavedGeom, oNode);");
 	Script->addLine("};");
+	Script->addLine("myFunction(arguments[0], arguments[1], arguments[2]);"); // DS6: DzScript::call() not exported; invoke via execute()
 
 	QString NewMorphName = BaseMorphName + "_dq2lb";
 
 	QVariantList Args;
-	QVariant v(QMetaType::QObjectStar, &Node);
-	Args.append(QVariant(QMetaType::QObjectStar, &Node));
-	Args.append(QVariant(QMetaType::QObjectStar, &Mesh));
+	//QVariant v(QMetaType::QObjectStar, &Node); // removed (unused) for Qt6
+	Args.append(QVariant::fromValue<QObject*>(Node));
+	Args.append(QVariant::fromValue<QObject*>(Mesh));
 	Args.append(QVariant(NewMorphName));
-	Script->call("myFunction", Args);
+	Script->execute(Args); // DS6: execute() passes Args to the script as the global arguments[]
 }
 
 QList<DzNode*> DzBridgeAction::GetFigureNodeList(DzNode* Node)
@@ -2062,7 +2069,7 @@ void DzBridgeAction::getScenePropList(DzNode* Node, QMap<QString, DzNode*>& Type
 	QStringList Items = FileName.split("/");
 	QStringList Parts = Items[Items.count() - 1].split(".");
 	QString AssetID = Node->getAssetUri().getId();
-	QString Name = AssetID.remove(QRegExp("[^A-Za-z0-9_]"));
+	QString Name = AssetID.remove(DTU_REGEX("[^A-Za-z0-9_]"));
 
 	if (Figure)
 	{
@@ -2381,7 +2388,7 @@ QString DzBridgeAction::exportAssetWithDtu(QString sFilename, QString sAssetMate
 	QString cleanedFilename = sFilename.toLower().replace("\\", "/");
 	QString cleanedTempPath = dzApp->getTempPath().toLower().replace("\\", "/");
 	QString cleanedAssetMaterialName = sAssetMaterialName;
-	cleanedAssetMaterialName.remove(QRegExp("[^A-Za-z0-9_]"));
+	cleanedAssetMaterialName.remove(DTU_REGEX("[^A-Za-z0-9_]"));
 
 	QString exportPath = this->m_sRootFolder.replace("\\","/") + "/" + this->m_sExportSubfolder.replace("\\", "/");
 	QString fileStem = QFileInfo(sFilename).fileName();
@@ -2598,7 +2605,7 @@ void DzBridgeAction::startMaterialBlock(DzNode* Node, DzJsonWriter& Writer, QTex
 
 		if (m_bExportMaterialPropertiesCSV && pCSVstream)
 		{
-			*pCSVstream << "2, " << Node->getLabel() << ", " << Material->getName() << ", " << Material->getMaterialName() << ", " << "Asset Type" << ", " << presentationType << ", " << "String" << ", " << "" << endl;
+			*pCSVstream << "2, " << Node->getLabel() << ", " << Material->getName() << ", " << Material->getMaterialName() << ", " << "Asset Type" << ", " << presentationType << ", " << "String" << ", " << "" << "\n";
 		}
 	}
 }
@@ -2690,9 +2697,9 @@ void DzBridgeAction::writeMaterialProperty(DzNode* Node, DzJsonWriter& Writer, Q
 	if (m_bExportMaterialPropertiesCSV && pCSVstream)
 	{
 		if (bUseNumeric)
-			*pCSVstream << "2, " << Node->getLabel() << ", " << Material->getName() << ", " << Material->getMaterialName() << ", " << Name << ", " << dtuPropNumericValue << ", " << dtuPropType << ", " << TextureName << endl;
+			*pCSVstream << "2, " << Node->getLabel() << ", " << Material->getName() << ", " << Material->getMaterialName() << ", " << Name << ", " << dtuPropNumericValue << ", " << dtuPropType << ", " << TextureName << "\n";
 		else
-			*pCSVstream << "2, " << Node->getLabel() << ", " << Material->getName() << ", " << Material->getMaterialName() << ", " << Name << ", " << dtuPropValue << ", " << dtuPropType << ", " << TextureName << endl;
+			*pCSVstream << "2, " << Node->getLabel() << ", " << Material->getName() << ", " << Material->getMaterialName() << ", " << Name << ", " << dtuPropValue << ", " << dtuPropType << ", " << TextureName << "\n";
 	}
 	return;
 
@@ -3015,7 +3022,7 @@ void DzBridgeAction::writeAllSubdivisions(DzJsonWriter& writer)
 	writer.startMemberArray("Subdivisions", true);
 	if (m_EnableSubdivisions)
 	{
-		//stream << "Version, Object, Subdivision" << endl;
+		//stream << "Version, Object, Subdivision" << "\n";
 		QObjectList objList = m_subdivisionDialog->getSubdivisionCombos();
 		foreach(QObject* obj, objList)
 		{
@@ -3024,7 +3031,7 @@ void DzBridgeAction::writeAllSubdivisions(DzJsonWriter& writer)
 			int targetValue = combo->currentText().toInt();
 
 			writeSubdivisionProperties(writer, Name, targetValue);
-			//stream << "1, " << Name << ", " << targetValue << endl;
+			//stream << "1, " << Name << ", " << targetValue << "\n";
 		}
 
 	}
@@ -3269,16 +3276,12 @@ void DzBridgeAction::writeInstances(DzNode* Node, DzJsonWriter& Writer, QMap<QSt
 QUuid DzBridgeAction::writeInstance(DzNode* Node, DzJsonWriter& Writer, QUuid ParentID)
 {
 	if (Node == nullptr)
-#ifdef __APPLE__
-        return 0;
-#else
-		return false;
-#endif
+return QUuid();
 
 	QString Path = Node->getAssetFileInfo().getUri().getFilePath();
 	QFile File(Path);
 	QString AssetID = Node->getAssetUri().getId();
-	QString Name = AssetID.remove(QRegExp("[^A-Za-z0-9_]"));
+	QString Name = AssetID.remove(DTU_REGEX("[^A-Za-z0-9_]"));
 	QUuid Uid = QUuid::createUuid();
 
 	// Group Node needs an empty InstanceAsset
@@ -3293,7 +3296,7 @@ QUuid DzBridgeAction::writeInstance(DzNode* Node, DzJsonWriter& Writer, QUuid Pa
 	if (InstanceNode && InstanceNode->getTarget())
 	{
 		AssetID = InstanceNode->getTarget()->getAssetUri().getId();
-		Name = AssetID.remove(QRegExp("[^A-Za-z0-9_]"));
+		Name = AssetID.remove(DTU_REGEX("[^A-Za-z0-9_]"));
 	}
 
 	Writer.startObject(true);
@@ -3974,7 +3977,11 @@ bool DzBridgeAction::metaInvokeMethod(QObject* object, const char* methodSig, vo
 		QString fuzzySig = QString(QMetaObject::normalizedSignature(methodSig)).toLower().remove("()");
 		for (int i = 0; i < metaObject->methodCount(); i++)
 		{
+			#if QT_VERSION >= QT_VERSION_CHECK(5,0,0)
+			QByteArray sig = metaObject->method(i).methodSignature();
+#else
 			const char* sig = metaObject->method(i).signature();
+#endif
 			if (QString(sig).toLower().contains(fuzzySig))
 			{
 				searchResult = i;
@@ -4549,7 +4556,7 @@ void DzBridgeAction::writeHeadTailData(DzNode* Node, DzJsonWriter& writer)
 		writer.finishObject();
 		return;
 	}
-	QObjectList aBoneList = pSkeleton->getAllBones();
+	auto aBoneList = pSkeleton->getAllBones(); // DS4 returns QObjectList, DS6 returns DzBoneList; auto + qobject_cast handles both
 	// Create boneName Lookup
 	QMap<QString, bool> aBoneNameLookup;
 	for (auto item : aBoneList)
@@ -4757,7 +4764,7 @@ DzBoneList DzBridgeAction::getAllBones(DzNode* Node)
 	DzSkeleton* pSkeleton = Node->getSkeleton();
 	if (pSkeleton == nullptr)
 		return aBoneList;
-	QObjectList oBoneList = pSkeleton->getAllBones();
+	auto oBoneList = pSkeleton->getAllBones(); // DS4 returns QObjectList, DS6 returns DzBoneList; auto + qobject_cast handles both
 	// Create boneName Lookup
 	QMap<QString, bool> aBoneNameLookup;
 	for (auto item : oBoneList)
@@ -5042,7 +5049,7 @@ DzNodeList DzBridgeAction::buildRootNodeList()
 {
 	DzNodeList rootNodeList;
 
-	QObjectList nodeList = dzScene->getNodeList();
+	auto nodeList = dzScene->getNodeList(); // DS4 returns QObjectList, DS6 returns DzNodeList; auto + qobject_cast handles both
 	foreach(auto nodeListElement, nodeList)
 	{
 		DzNode* node = qobject_cast<DzNode*>(nodeListElement);
@@ -5084,7 +5091,11 @@ bool DzBridgeAction::exportObj(QString filepath)
 
 	if (Exporter)
 	{
+		#ifdef DTU_DAZ6
+		DzFileIOSettings& ExportOptions = *(new DzFileIOSettings()); // dtor is protected in the DS6 SDK; heap-allocate
+#else
 		DzFileIOSettings ExportOptions;
+#endif
 		ExportOptions.setStringValue("Custom", "Custom");
 		ExportOptions.setFloatValue("Scale", 1.0);
 		ExportOptions.setStringValue("LatAxis", "X");
@@ -5358,7 +5369,11 @@ bool DzBridgeAction::isGeograft(const DzNode* pNode)
 		if (figure->isGraftFollowing())
 		{
 			DzSkeleton* target = figure->getFollowTarget();
-			if (target && target->isVisible() && target->isVisibileInRender())
+			#ifdef DTU_DAZ6
+				if (target && target->isVisible() && target->isVisibleInRender())
+#else
+				if (target && target->isVisible() && target->isVisibileInRender())
+#endif
 			{
 //				dzApp->log("DazBridge: DEBUG: skipping geograft node: " + pNode->getName());
 				return true;

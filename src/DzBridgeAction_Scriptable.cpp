@@ -1,5 +1,5 @@
-#include <QtGui/qcheckbox.h>
-#include <QtGui/QMessageBox>
+#include <qcheckbox.h>
+#include <QMessageBox>
 #include <QtNetwork/qudpsocket.h>
 #include <QtNetwork/qabstractsocket.h>
 #include <QUuid.h>
@@ -149,7 +149,7 @@ void DzBridgeAction::writeConfiguration()
 			 QFile file(filename);
 			 file.open(QIODevice::WriteOnly);
 			 pCVSStream = new QTextStream(&file);
-			 *pCVSStream << "Version, Object, Material, Type, Color, Opacity, File" << endl;
+			 *pCVSStream << "Version, Object, Material, Type, Color, Opacity, File" << "\n";
 		 }
 		 writeAllMaterials(m_pSelectedNode, writer, pCVSStream);
 		 writeAllMorphs(writer);
@@ -224,7 +224,7 @@ void DzBridgeAction::resetToDefaults()
 
 QString DzBridgeAction::readGuiRootFolder()
 {
-	QString rootFolder = QDesktopServices::storageLocation(QDesktopServices::DocumentsLocation) + QDir::separator() + "DazBridge";
+	QString rootFolder = DTU_DOCUMENTS_LOCATION + QDir::separator() + "DazBridge";
 	rootFolder = rootFolder.replace("\\","/");
 
 	if (m_bridgeDialog)

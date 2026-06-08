@@ -1,7 +1,7 @@
 #pragma once
 #include "dzbasicdialog.h"
-#include <QtGui/qlineedit.h>
-#include <QtGui/qcombobox.h>
+#include <qlineedit.h>
+#include <qcombobox.h>
 #include <QtCore/qsettings.h>
 #include "dznode.h"
 #include <dzjsonwriter.h>

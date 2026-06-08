@@ -1,6 +1,6 @@
 #pragma once
 #include "dzbasicdialog.h"
-#include <QtGui/qcombobox.h>
+#include <qcombobox.h>
 #include <QtCore/qsettings.h>
 
 class QPushButton;

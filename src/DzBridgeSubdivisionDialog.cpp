@@ -1,20 +1,20 @@
-#include <QtGui/QLayout>
-#include <QtGui/QLabel>
-#include <QtGui/QGroupBox>
-#include <QtGui/QPushButton>
-#include <QtGui/QToolTip>
-#include <QtGui/QWhatsThis>
-#include <QtGui/qlineedit.h>
-#include <QtGui/qboxlayout.h>
-#include <QtGui/qfiledialog.h>
+#include <QLayout>
+#include <QLabel>
+#include <QGroupBox>
+#include <QPushButton>
+#include <QToolTip>
+#include <QWhatsThis>
+#include <qlineedit.h>
+#include <qboxlayout.h>
+#include <qfiledialog.h>
 #include <QtCore/qsettings.h>
-#include <QtGui/qformlayout.h>
-#include <QtGui/qcombobox.h>
-#include <QtGui/qdesktopservices.h>
-#include <QtGui/qlistwidget.h>
-#include <QtGui/qtreewidget.h>
-#include <QtGui/qcheckbox.h>
-#include <QtGui/qdesktopservices.h>
+#include <qformlayout.h>
+#include <qcombobox.h>
+#include <qdesktopservices.h>
+#include <qlistwidget.h>
+#include <qtreewidget.h>
+#include <qcheckbox.h>
+#include <qdesktopservices.h>
 #include <QtCore/qdiriterator.h>
 #include "QtCore/qfile.h"
 #include "QtCore/qtextstream.h"
@@ -39,8 +39,8 @@
 
 #include "DzBridgeSubdivisionDialog.h"
 
-#include "QtGui/qlayout.h"
-#include "QtGui/qlineedit.h"
+#include "qlayout.h"
+#include "qlineedit.h"
 
 #include <QtCore/QDebug.h>
 
@@ -63,10 +63,10 @@ DzBridgeSubdivisionDialog::DzBridgeSubdivisionDialog(QWidget *parent) :
 	setWindowTitle(tr("Bake Subdivision Levels"));
 
 	// Setup folder
-	presetsFolder = QDesktopServices::storageLocation(QDesktopServices::DocumentsLocation) + QDir::separator() + "DazBridge" + QDir::separator() + "Presets";
+	presetsFolder = DTU_DOCUMENTS_LOCATION + QDir::separator() + "DazBridge" + QDir::separator() + "Presets";
 
 	QVBoxLayout* mainLayout = new QVBoxLayout();
-	mainLayout->setMargin(5);
+	mainLayout->setContentsMargins(5, 5, 5, 5);
 
 	// Bake Subdivision Levels Explanation
 	QLabel* helpBox = new QLabel();
@@ -213,7 +213,7 @@ void DzBridgeSubdivisionDialog::CreateList(DzNode* Node)
 				//auto debugGeoName = Geo->getName();
 				//auto debugShapeName = Shape->getName();
 				//auto debugNodeName = Node->getName();
-				//printf("DEBUG: DazBridgeLibrary, DzBridgeSubdivisionDialog.h: Geo VertCount is <= 0: %s", debugNodeName.toAscii().constData());
+				//printf("DEBUG: DazBridgeLibrary, DzBridgeSubdivisionDialog.h: Geo VertCount is <= 0: %s", debugNodeName.toLatin1().constData());
 			}
 		}
 	}
@@ -293,7 +293,7 @@ DzNode* DzBridgeSubdivisionDialog::FindObject(DzNode* Node, QString Name)
 bool DzBridgeSubdivisionDialog::setSubdivisionLevelByNode(DzNode* Node, int level)
 {
 	if (Node == nullptr)
-		return nullptr;
+		return false;
 
 	DzNode* selection = dzScene->getPrimarySelection();
 	QString searchName = Node->getName();
@@ -411,7 +411,7 @@ void DzBridgeSubdivisionDialog::WriteSubdivisions(DzJsonWriter& Writer)
 {
 	DzNode* Selection = dzScene->getPrimarySelection();
 
-	//stream << "Version, Object, Subdivision" << endl;
+	//stream << "Version, Object, Subdivision" << "\n";
 	foreach(QComboBox* combo, SubdivisionCombos)
 	{
 		QString Name = combo->property("Object").toString() + ".Shape";
@@ -423,7 +423,7 @@ void DzBridgeSubdivisionDialog::WriteSubdivisions(DzJsonWriter& Writer)
 		Writer.addMember("Asset Name", Name);
 		Writer.addMember("Value", targetValue);
 		Writer.finishObject();
-		//stream << "1, " << Name << ", " << targetValue << endl;
+		//stream << "1, " << Name << ", " << targetValue << "\n";
 	}
 }
 

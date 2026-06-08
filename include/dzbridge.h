@@ -41,6 +41,33 @@
 
 #ifdef __APPLE__
 #define CPP_PLUGIN_DEFINITION DZ_PLUGIN_DEFINITION
+#elif defined(DTU_DAZ6)
+// Daz Studio 6: the SDK's class-factory macros call getPluginInternal(), and the
+// plugin definition is expected to run finishSetup() via getFinalPluginDefinition().
+// Keep extern "C" exports so getSDKVersion/getPluginDefinition stay undecorated.
+#define CPP_PLUGIN_DEFINITION( pluginName ) \
+DzPlugin* getPluginInternal() \
+{ \
+	static DzPlugin s_pluginDef( pluginName ); \
+	return &s_pluginDef; \
+} \
+BOOL WINAPI DllMain( HINSTANCE hinstDLL, ULONG fdwReason, LPVOID lpvReserved )	\
+{	\
+	switch( fdwReason ) {		\
+	case DLL_PROCESS_ATTACH:	\
+		break;					\
+	case DLL_THREAD_ATTACH:		\
+		break;					\
+	case DLL_THREAD_DETACH:		\
+		break;					\
+	case DLL_PROCESS_DETACH:	\
+		break;					\
+	}							\
+	return TRUE;				\
+} \
+ \
+extern "C" __declspec(dllexport) DzVersion getSDKVersion() { return DZ_SDK_VERSION; } \
+extern "C" __declspec(dllexport) DzPlugin *getPluginDefinition() { return getFinalPluginDefinition(); }
 #else
 #define CPP_PLUGIN_DEFINITION( pluginName ) \
 BOOL WINAPI DllMain( HINSTANCE hinstDLL, ULONG fdwReason, LPVOID lpvReserved )	\
@@ -74,6 +101,27 @@ extern "C" __declspec(dllexport) DzPlugin *getPluginDefinition() { return &s_plu
 
 #include <qwidget.h>
 #include <qvariant.h>
+
+//////////////////////////////////////////////
+//
+// Qt4 -> Qt6 compatibility shims (the Daz Studio 6 SDK uses Qt6)
+//
+//////////////////////////////////////////////
+#include <QtCore/qcryptographichash.h>
+#include <QRegExp> // Qt6: provided by the QtCore5Compat module (on the include path); Qt4: QtCore
+
+#if QT_VERSION >= QT_VERSION_CHECK(5,0,0)
+#include <QStandardPaths>
+#include <QRegularExpression>
+#define DTU_DOCUMENTS_LOCATION QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)
+// Qt6 removed the QRegExp overloads of QString methods; the QRegularExpression
+// overloads are the replacement. QRegularExpression was added in Qt 5.0.
+#define DTU_REGEX(pat) QRegularExpression(pat)
+#else
+#include <QDesktopServices>
+#define DTU_DOCUMENTS_LOCATION QDesktopServices::storageLocation(QDesktopServices::DocumentsLocation)
+#define DTU_REGEX(pat) QRegExp(pat)
+#endif
 
 static QWidget* getParentFromArgs(const QVariantList& args)
 {

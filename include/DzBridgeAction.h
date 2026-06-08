@@ -59,11 +59,11 @@ namespace DzBridgeNameSpace
 
 	public:
 
-		DzBridgeAction(const QString& text = QString::null, const QString& desc = QString::null);
+		DzBridgeAction(const QString& text = QString(), const QString& desc = QString());
 		virtual ~DzBridgeAction();
 
 		Q_INVOKABLE void resetToDefaults();
-		Q_INVOKABLE QString cleanString(QString argString) { return argString.remove(QRegExp("[^A-Za-z0-9_]")); };
+		Q_INVOKABLE QString cleanString(QString argString) { return argString.remove(DTU_REGEX("[^A-Za-z0-9_]")); };
 		Q_INVOKABLE QStringList getAvailableMorphs(DzNode* Node);
 		Q_INVOKABLE QStringList getActiveMorphs(DzNode* Node);
 

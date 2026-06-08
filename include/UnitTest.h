@@ -12,6 +12,7 @@
 
 #include <qobject.h>
 #include <qregexp.h>
+#include "dzbridge.h" // for DTU_REGEX (Qt4/Qt6 compatibility)
 
 #undef CPP_Export
 #define CPP_Export Q_DECL_IMPORT
@@ -70,7 +71,7 @@ public:
 	Q_INVOKABLE bool convertTestResutlsToXls();
 	Q_INVOKABLE bool convertTestResultsToHtml();
 	Q_INVOKABLE QObject* getTestObject();
-	Q_INVOKABLE QString cleanString(QString argString) { return argString.remove(QRegExp("[^A-Za-z0-9_]")); };
+	Q_INVOKABLE QString cleanString(QString argString) { return argString.remove(DTU_REGEX("[^A-Za-z0-9_]")); };
 
 protected:
 	struct TestResult {

@@ -1,20 +1,20 @@
-#include <QtGui/QLayout>
-#include <QtGui/QLabel>
-#include <QtGui/QGroupBox>
-#include <QtGui/QPushButton>
-#include <QtGui/QToolTip>
-#include <QtGui/QWhatsThis>
-#include <QtGui/qlineedit.h>
-#include <QtGui/qboxlayout.h>
-#include <QtGui/qfiledialog.h>
+#include <QLayout>
+#include <QLabel>
+#include <QGroupBox>
+#include <QPushButton>
+#include <QToolTip>
+#include <QWhatsThis>
+#include <qlineedit.h>
+#include <qboxlayout.h>
+#include <qfiledialog.h>
 #include <QtCore/qsettings.h>
-#include <QtGui/qformlayout.h>
-#include <QtGui/qcombobox.h>
-#include <QtGui/qdesktopservices.h>
-#include <QtGui/qlistwidget.h>
-#include <QtGui/qtreewidget.h>
-#include <QtGui/qcheckbox.h>
-#include <QtGui/qdesktopservices.h>
+#include <qformlayout.h>
+#include <qcombobox.h>
+#include <qdesktopservices.h>
+#include <qlistwidget.h>
+#include <qtreewidget.h>
+#include <qcheckbox.h>
+#include <qdesktopservices.h>
 #include <QtCore/qdiriterator.h>
 
 #include "dzapp.h"
@@ -38,8 +38,8 @@
 #include "dzerclink.h"
 #include "dzbone.h"
 
-#include "QtGui/qlayout.h"
-#include "QtGui/qlineedit.h"
+#include "qlayout.h"
+#include "qlineedit.h"
 
 #include <QtCore/QDebug.h>
 
@@ -86,7 +86,7 @@ DzBridgeMorphSelectionDialog::DzBridgeMorphSelectionDialog(QWidget *parent) :
 		settings = new QSettings("Daz 3D", "Morph Selection Dialog");
 	}
 
-	presetsFolder = QDesktopServices::storageLocation(QDesktopServices::DocumentsLocation) + QDir::separator() + "DAZ 3D" + QDir::separator() + "Bridges" + QDir::separator() + "Morph Selection Presets";
+	presetsFolder = DTU_DOCUMENTS_LOCATION + QDir::separator() + "DAZ 3D" + QDir::separator() + "Bridges" + QDir::separator() + "Morph Selection Presets";
 
 	 morphListWidget = NULL;
 	 morphExportListWidget = NULL;
@@ -309,7 +309,7 @@ void DzBridgeMorphSelectionDialog::FilterChanged(const QString& filter)
 	morphListWidget->clear();
 	foreach(MorphInfo morphInfo, selectedInTree)
 	{
-		if (newFilter == NULL || newFilter.isEmpty() || morphInfo.Label.contains(newFilter, Qt::CaseInsensitive))
+		if (newFilter.isNull() || newFilter.isEmpty() || morphInfo.Label.contains(newFilter, Qt::CaseInsensitive))
 		{
 			SortingListItem* item = new SortingListItem();// modLabel, morphListWidget);
 			item->setText(morphInfo.Label);
@@ -729,7 +729,7 @@ void DzBridgeMorphSelectionDialog::HandleSavePreset()
 		filters,
 		&defaultFilter);
 
-	if (presetName != NULL)
+	if (!presetName.isNull())
 	{
 		SavePresetFile(presetName);
 	}
@@ -740,7 +740,7 @@ void DzBridgeMorphSelectionDialog::SavePresetFile(QString filePath)
 {
 	QDir dir;
 	dir.mkpath(presetsFolder);
-	if (filePath == NULL)
+	if (filePath.isNull())
 	{
 		filePath = presetsFolder + QDir::separator() + "LastUsed.csv";
 	}

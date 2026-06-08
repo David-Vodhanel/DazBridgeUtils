@@ -1,8 +1,8 @@
 #pragma once
 #include "dzbasicdialog.h"
-#include <QtGui/qlineedit.h>
-#include <QtGui/qcombobox.h>
-#include <QtGui/qcheckbox.h>
+#include <qlineedit.h>
+#include <qcombobox.h>
+#include <qcheckbox.h>
 #include <QtCore/qsettings.h>
 #include "dznode.h"
 
@@ -25,7 +25,7 @@ namespace DzBridgeNameSpace
 		DzProperty *Property;
 		DzNode *Node;
 
-		inline bool operator==(MorphInfo other)
+		inline bool operator==(const MorphInfo& other) const
 		{
 			if (Name == other.Name)
 			{

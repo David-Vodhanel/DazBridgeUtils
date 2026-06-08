@@ -1,19 +1,24 @@
-#include <QtGui/QLayout>
-#include <QtGui/QLabel>
-#include <QtGui/QGroupBox>
-#include <QtGui/QPushButton>
-#include <QtGui/QToolTip>
-#include <QtGui/QWhatsThis>
-#include <QtGui/qlineedit.h>
-#include <QtGui/qboxlayout.h>
-#include <QtGui/qfiledialog.h>
+#include <QtCore/qglobal.h> // must precede the guard: defines QT_VERSION / QT_VERSION_CHECK
+#if QT_VERSION >= QT_VERSION_CHECK(6,0,0)
+#include <QRegularExpression>
+#include <QRegularExpressionValidator>
+#endif
+#include <QLayout>
+#include <QLabel>
+#include <QGroupBox>
+#include <QPushButton>
+#include <QToolTip>
+#include <QWhatsThis>
+#include <qlineedit.h>
+#include <qboxlayout.h>
+#include <qfiledialog.h>
 #include <QtCore/qsettings.h>
-#include <QtGui/qformlayout.h>
-#include <QtGui/qcombobox.h>
-#include <QtGui/qdesktopservices.h>
-#include <QtGui/qcheckbox.h>
-#include <QtGui/qlistwidget.h>
-#include <QtGui/qgroupbox.h>
+#include <qformlayout.h>
+#include <qcombobox.h>
+#include <qdesktopservices.h>
+#include <qcheckbox.h>
+#include <qlistwidget.h>
+#include <qgroupbox.h>
 
 #include "qmessagebox.h"
 
@@ -83,7 +88,7 @@ DzBridgeDialog::DzBridgeDialog(QWidget *parent, const QString &windowTitle) :
 	setWindowTitle(workingTitle);
 	layout()->setSizeConstraint(QLayout::SetFixedSize);
 	mainLayout = new QFormLayout();
-	mainLayout->setMargin(5);
+	mainLayout->setContentsMargins(5, 5, 5, 5);
 
 	QString sSetupModeString = tr("<h4>\
 If this is your first time using this bridge, please be sure to read or watch \
@@ -110,7 +115,11 @@ To find out more about Daz Bridges, go to <a href=\"https://www.daz3d.com/daz-br
 
 	// Asset Name
 	assetNameEdit = new QLineEdit(this);
+	#if QT_VERSION >= QT_VERSION_CHECK(6,0,0)
+	assetNameEdit->setValidator(new QRegularExpressionValidator(QRegularExpression("[A-Za-z0-9_]*"), this));
+#else
 	assetNameEdit->setValidator(new QRegExpValidator(QRegExp("[A-Za-z0-9_]*"), this));
+#endif
 
 	// Asset Transfer Type
 	assetTypeCombo = new QComboBox(this);
@@ -418,11 +427,11 @@ void DzBridgeDialog::refreshAsset()
 	if (dzScene->getFilename().length() > 0)
 	{
 		QFileInfo fileInfo = QFileInfo(dzScene->getFilename());
-		assetNameEdit->setText(fileInfo.baseName().remove(QRegExp("[^A-Za-z0-9_]")));
+		assetNameEdit->setText(fileInfo.baseName().remove(DTU_REGEX("[^A-Za-z0-9_]")));
 	}
 	else if (dzScene->getPrimarySelection())
 	{
-		assetNameEdit->setText(Selection->getLabel().remove(QRegExp("[^A-Za-z0-9_]")));
+		assetNameEdit->setText(Selection->getLabel().remove(DTU_REGEX("[^A-Za-z0-9_]")));
 	}
 }
 
@@ -575,7 +584,7 @@ void DzBridgeDialog::HandleTargetPluginInstallerButton()
 		QFileDialog::ShowDirsOnly
 		| QFileDialog::DontResolveSymlinks);
 
-	if (directoryName == NULL)
+	if (directoryName.isNull())
 	{
 		// User hit cancel: return without addition popups
 		return;
@@ -643,13 +652,13 @@ bool DzBridgeDialog::installEmbeddedArchive(QString sArchiveFilename, QString sD
 	srcFile.close();
 
 	// extract to destionation
-	::zip_extract(tempPathArchive.toAscii().data(), sDestinationPath.toAscii().data(), nullptr, nullptr);
+	::zip_extract(tempPathArchive.toLatin1().data(), sDestinationPath.toLatin1().data(), nullptr, nullptr);
 
 	// verify extraction was successfull
 	// 1. get filename from archive
 	// 2. test to see if destination path contains filename
 	QStringList archiveFileNames;
-	struct zip_t* zip = ::zip_open(tempPathArchive.toAscii().data(), 0, 'r');
+	struct zip_t* zip = ::zip_open(tempPathArchive.toLatin1().data(), 0, 'r');
 	int i, n = ::zip_entries_total(zip);
 	for (i = 0; i < n; ++i) {
 		::zip_entry_openbyindex(zip, i);
@@ -730,7 +739,7 @@ void DzBridgeDialog::HandleOpenIntermediateFolderButton(QString sFolderPath)
 	}
 
 #ifdef WIN32
-	ShellExecuteA(NULL, "open", sIntermediateFolderPath.toAscii().data(), NULL, NULL, SW_SHOWDEFAULT);
+	ShellExecuteA(NULL, "open", sIntermediateFolderPath.toLatin1().data(), NULL, NULL, SW_SHOWDEFAULT);
 //// The above line does the equivalent as following lines, but has advantage of only opening 1 explorer window
 //// with multiple clicks.
 //
