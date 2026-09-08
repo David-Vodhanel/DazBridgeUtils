@@ -191,6 +191,8 @@ namespace DzBridgeNameSpace
 		Q_INVOKABLE virtual void writeAllSubdivisions(DzJsonWriter& Writer);
 		Q_INVOKABLE virtual void writeSubdivisionProperties(DzJsonWriter& writer, const QString& Name, int targetValue);
 
+		Q_INVOKABLE virtual void writeAllWearables(DzNode* Node, DzJsonWriter& Writer, bool bRecursive = false);
+
 		Q_INVOKABLE virtual void writeAllDforceInfo(DzNode* Node, DzJsonWriter& Writer, QTextStream* pCSVstream = nullptr, bool bRecursive = false);
 		Q_INVOKABLE virtual void writeDforceMaterialProperties(DzJsonWriter& Writer, DzMaterial* Material, DzShape* Shape);
 		Q_INVOKABLE virtual void writeDforceModifiers(const QList<DzModifier*>& dforceModifierList, DzJsonWriter& Writer, DzShape* Shape);

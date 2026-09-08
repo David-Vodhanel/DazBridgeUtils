@@ -3049,6 +3049,48 @@ void DzBridgeAction::writeSubdivisionProperties(DzJsonWriter& writer, const QStr
 	writer.finishObject();
 }
 
+// Writes a top-level "Wearables" array describing every follower figure in the export
+// (clothing, hair, accessories, geografts).  Entries join to the "Materials" array via
+// "Asset Name" (the node name).  The target application classifies entries itself:
+// "Content Type" starting with Follower/Wardrobe or Follower/Accessory is clothing,
+// Follower/Hair is hair, and "Is Geograft" true means the mesh is grafted body skin.
+void DzBridgeAction::writeAllWearables(DzNode* Node, DzJsonWriter& Writer, bool bRecursive)
+{
+	if (Node == nullptr)
+		return;
+
+	if (!bRecursive)
+		Writer.startMemberArray("Wearables", true);
+
+	if (Node->inherits("DzFigure"))
+	{
+		DzFigure* figure = qobject_cast<DzFigure*>(Node);
+		DzSkeleton* followTarget = figure ? figure->getFollowTarget() : nullptr;
+		if (followTarget)
+		{
+			Writer.startObject(true);
+			Writer.addMember("Version", 1);
+			Writer.addMember("Asset Name", Node->getName());
+			Writer.addMember("Asset Label", Node->getLabel());
+			Writer.addMember("Content Type", dzApp->getAssetMgr()->getTypeForNode(Node));
+			Writer.addMember("Follows", followTarget->getName());
+			Writer.addMember("Is Geograft", figure->isGraftFollowing());
+			Writer.addMember("Is Visible", Node->isVisible());
+			Writer.finishObject();
+		}
+	}
+
+	DzNodeListIterator Iterator = Node->nodeChildrenIterator();
+	while (Iterator.hasNext())
+	{
+		DzNode* Child = Iterator.next();
+		writeAllWearables(Child, Writer, true);
+	}
+
+	if (!bRecursive)
+		Writer.finishArray();
+}
+
 void DzBridgeAction::writeAllDforceInfo(DzNode* Node, DzJsonWriter& Writer, QTextStream* pCSVstream, bool bRecursive)
 {
 	if (Node == nullptr)
@@ -3165,7 +3207,7 @@ void DzBridgeAction::writeDforceMaterialProperties(DzJsonWriter& Writer, DzMater
 
 	Writer.startMemberArray("Properties", true);
 
-	DzElement* elSimulationSettingsProvider;
+	DzElement* elSimulationSettingsProvider = nullptr;
 	bool ret = false;
 	int methodIndex = -1;
 	methodIndex = Shape->metaObject()->indexOfMethod(QMetaObject::normalizedSignature("findSimulationSettingsProvider(QString)"));
@@ -3177,7 +3219,7 @@ void DzBridgeAction::writeDforceMaterialProperties(DzJsonWriter& Writer, DzMater
 			&elSimulationSettingsProvider
 		);
 		ret = method.invoke(Shape, returnArgument, Q_ARG(QString, Material->getName()));
-		if (elSimulationSettingsProvider)
+		if (ret && elSimulationSettingsProvider)
 		{
 			int numProperties = elSimulationSettingsProvider->getNumProperties();
 			DzPropertyListIterator propIter = elSimulationSettingsProvider->propertyListIterator();
