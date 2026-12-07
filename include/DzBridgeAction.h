@@ -118,6 +118,24 @@ namespace DzBridgeNameSpace
 		QString m_sExportSubfolder; // Destination subfolder within Root Folder for exporting. [Default is <m_sExportFilename>]
 		QString m_sProductName; // Daz Store Product Name, can contain spaces and special characters
 		QString m_sProductComponentName; // Friendly name of Component of Daz Store Product, can contain spaces and special characters
+
+		// Product provenance: which Daz store product(s) the exported node's content files belong to, so the
+		// licence basis travels with the asset. Filled by collectProvenance(), written by writeProvenance().
+		struct ProvenanceProduct
+		{
+			QString sName;        // store title, e.g. "dForce Leather Viking Armor for Genesis 9"
+			QString sStore;       // "DAZ 3D"
+			QString sToken;       // store product id / SKU, e.g. "88643"
+			QString sGuid;        // content database GUID
+			QString sReadMeUrl;   // https://docs.daz3d.com/public/read_me/index/<range>/<token>/start
+			QStringList aArtists; // as the content database records them; Daz-published products say "Daz Originals"
+			QStringList aFiles;   // content-relative files of this product the export used
+			bool bDazOriginal = false;
+		};
+		QList<ProvenanceProduct> m_aProvenance;
+		QString m_sProvenanceSource;      // "CMS" (content database), "SupportDSX" (Runtime/Support metadata files), "None"
+		QStringList m_aProvenanceFiles;   // content-relative files that were looked up
+
 		QStringList m_aMorphListOverride; // overrides Morph Selection Dialog
 		bool m_bUseRelativePaths; // use relative paths in DTU instead of absolute paths
 		bool m_bGenerateNormalMaps; // generate normal maps from height maps
@@ -178,6 +196,14 @@ namespace DzBridgeNameSpace
 		virtual QString readGuiRootFolder() = 0;
 
 		Q_INVOKABLE virtual void writeDTUHeader(DzJsonWriter& writer);
+
+		// Product provenance (see m_aProvenance). collectProvenance() resolves the node's content files to store
+		// products through the content database, falling back to the Runtime/Support/*.dsx product metadata files
+		// when the database has nothing; writeProvenance() emits the "Provenance" block into the DTU header.
+		virtual void collectProvenance(DzNode* pRootNode);
+		virtual void writeProvenance(DzJsonWriter& writer);
+		static QString readMeUrlForToken(const QString& sToken);
+		static bool isDazOriginalArtist(const QStringList& aArtists);
 
 		Q_INVOKABLE virtual void writeAllMaterials(DzNode* Node, DzJsonWriter& Writer, QTextStream* pCSVstream = nullptr, bool bRecursive = false);
 		Q_INVOKABLE virtual void startMaterialBlock(DzNode* Node, DzJsonWriter& Writer, QTextStream* pCSVstream, DzMaterial* Material);

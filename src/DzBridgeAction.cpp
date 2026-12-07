@@ -25,6 +25,10 @@
 #ifndef DTU_DAZ6
 #include <dzassetmetadata.h> // removed in the Daz Studio 6 SDK; class unused here
 #endif
+#include <dzproductassetcontainer.h>
+#include <dztsharedpointer.h>
+#include <QtCore/qxmlstream.h>
+#include <QtCore/qdiriterator.h>
 #include <dzbone.h>
 #include <dzskeleton.h>
 #include <dzpresentation.h>
@@ -2495,9 +2499,388 @@ void DzBridgeAction::writeDTUHeader(DzJsonWriter& writer)
 	writer.addMember("HD FBX File", CharacterHDFBX);
 	writer.addMember("Import Folder", m_sDestinationPath);
 	// DB Dec-21-2021: additional metadata
-	writer.addMember("Product Name", m_sProductName);
+	// Product provenance: resolve the exported node's content files to store products. "Product Name" is filled
+	// from the primary product when a script has not set it; "Product Component Name" is deliberately left alone
+	// (the Unreal side renames the imported asset from it).
+	collectProvenance(m_pSelectedNode);
+	QString sProductName = m_sProductName;
+	if (sProductName.isEmpty() && !m_aProvenance.isEmpty())
+	{
+		sProductName = m_aProvenance.first().sName;
+	}
+	writer.addMember("Product Name", sProductName);
 	writer.addMember("Product Component Name", m_sProductComponentName);
+	writeProvenance(writer);
 
+}
+
+// ---------------------------------------------------------------------------
+// Product provenance
+//
+// Why: an imported asset's licence basis must be findable from the asset itself. The store product is the
+// unit a Daz licence attaches to, and the content database (or, failing that, the Runtime/Support/*.dsx
+// product metadata files every install ships) can map any content file back to its product.
+// ---------------------------------------------------------------------------
+
+namespace
+{
+	// Content paths as the metadata files spell them: forward slashes, no leading slash, case-folded for matching.
+	QString normalizeContentPath(const QString& sPath)
+	{
+		QString sResult = sPath;
+		sResult.replace('\\', '/');
+		while (sResult.startsWith('/'))
+		{
+			sResult.remove(0, 1);
+		}
+		return sResult.toLower();
+	}
+
+	struct SupportDsxProduct
+	{
+		QString sName;
+		QString sStore;
+		QString sGuid;
+		QString sToken;
+		QStringList aArtists;
+		QStringList aFiles; // normalized
+	};
+
+	// Parse one Runtime/Support/<Store>_<Token>_<Name>.dsx file (ContentDBInstall/Products/Product/...).
+	void readSupportDsx(const QString& sFilename, QList<SupportDsxProduct>& aProducts)
+	{
+		QFile file(sFilename);
+		if (!file.open(QIODevice::ReadOnly))
+		{
+			return;
+		}
+		QXmlStreamReader xml(&file);
+		SupportDsxProduct* pCurrent = nullptr;
+		while (!xml.atEnd())
+		{
+			if (xml.readNext() != QXmlStreamReader::StartElement)
+			{
+				continue;
+			}
+			const QString sElement = xml.name().toString();
+			const QString sValue = xml.attributes().value("VALUE").toString();
+			if (sElement == "Product")
+			{
+				aProducts.append(SupportDsxProduct());
+				pCurrent = &aProducts.last();
+				pCurrent->sName = sValue;
+			}
+			else if (pCurrent == nullptr)
+			{
+				continue;
+			}
+			else if (sElement == "StoreID")
+			{
+				pCurrent->sStore = sValue;
+			}
+			else if (sElement == "GlobalID")
+			{
+				pCurrent->sGuid = sValue;
+			}
+			else if (sElement == "ProductToken")
+			{
+				pCurrent->sToken = sValue;
+			}
+			else if (sElement == "Artist")
+			{
+				if (!sValue.isEmpty()) pCurrent->aArtists.append(sValue);
+			}
+			else if (sElement == "Asset")
+			{
+				if (!sValue.isEmpty()) pCurrent->aFiles.append(normalizeContentPath(sValue));
+			}
+		}
+	}
+
+	void appendUnique(QStringList& aList, const QString& sValue)
+	{
+		if (!sValue.isEmpty() && !aList.contains(sValue))
+		{
+			aList.append(sValue);
+		}
+	}
+}
+
+QString DzBridgeAction::readMeUrlForToken(const QString& sToken)
+{
+	bool bNumeric = false;
+	const qlonglong nToken = sToken.trimmed().toLongLong(&bNumeric);
+	if (!bNumeric || nToken < 0)
+	{
+		return QString();
+	}
+	// docs.daz3d.com groups read-me pages in blocks of one thousand: 88643 -> 88000_88999.
+	const qlonglong nRangeStart = (nToken / 1000) * 1000;
+	return QString("https://docs.daz3d.com/public/read_me/index/%1_%2/%3/start").arg(nRangeStart).arg(nRangeStart + 999).arg(nToken);
+}
+
+bool DzBridgeAction::isDazOriginalArtist(const QStringList& aArtists)
+{
+	// The content database is inconsistent about how it names Daz as the publisher; these are the spellings in the wild.
+	for (const QString& sArtist : aArtists)
+	{
+		const QString sLower = sArtist.trimmed().toLower();
+		if (sLower == "daz originals" || sLower == "daz original" || sLower == "daz 3d")
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void DzBridgeAction::collectProvenance(DzNode* pRootNode)
+{
+	m_aProvenance.clear();
+	m_aProvenanceFiles.clear();
+	m_sProvenanceSource = "None";
+	if (pRootNode == nullptr)
+	{
+		return;
+	}
+	DzContentMgr* pContentMgr = dzApp->getContentMgr();
+
+	// 1. Every content file the exported node depends on: the node and its children (clothing, hair, props)
+	//    and the material presets on their shapes. Kept content-relative, the form the lookups want.
+	QString sPrimaryFile;
+	auto addUri = [&](const DzUri& uri, bool bPrimary)
+	{
+		QString sPath = uri.getFilePath();
+		if (sPath.isEmpty())
+		{
+			return;
+		}
+		sPath = DzUri().unescape(sPath);
+		if (pContentMgr)
+		{
+			const QString sRelative = pContentMgr->getRelativePath(sPath, true);
+			if (!sRelative.isEmpty())
+			{
+				sPath = sRelative;
+			}
+		}
+		appendUnique(m_aProvenanceFiles, sPath);
+		if (bPrimary && sPrimaryFile.isEmpty())
+		{
+			sPrimaryFile = normalizeContentPath(sPath);
+		}
+	};
+
+	DzNodeList aNodes;
+	aNodes.append(pRootNode);
+	aNodes.append(pRootNode->getNodeChildren(true));
+	for (DzNode* pNode : aNodes)
+	{
+		if (pNode == nullptr) continue;
+		addUri(pNode->getAssetUri(), pNode == pRootNode);
+		DzObject* pObject = pNode->getObject();
+		DzShape* pShape = pObject ? pObject->getCurrentShape() : nullptr;
+		if (pShape)
+		{
+			for (int i = 0; i < pShape->getNumMaterials(); i++)
+			{
+				if (DzMaterial* pMaterial = pShape->getMaterial(i))
+				{
+					addUri(pMaterial->getAssetUri(), false);
+				}
+			}
+		}
+	}
+
+#ifdef DTU_DAZ6
+	// Everything else the scene knows the node references (textures, morph files, geometry). Keys and values
+	// are both paths in this map; take whichever resolves to a content-relative path.
+	QMap<QString, QString> mAssetLookup;
+	DzAssetMgr::captureSceneAssetPaths(pRootNode, mAssetLookup);
+	for (QMap<QString, QString>::const_iterator it = mAssetLookup.constBegin(); it != mAssetLookup.constEnd(); ++it)
+	{
+		// The list must be a named local. Range-for over `QStringList() << a << b` binds to the REFERENCE that
+		// operator<< returns, so under C++17 the temporary list dies before the first iteration and the loop
+		// reads freed QStrings. That was an intermittent ACCESS_VIOLATION in QString::contains on export
+		// (2026-09-29).
+		const QStringList aCandidates = QStringList() << it.key() << it.value();
+		for (const QString& sCandidate : aCandidates)
+		{
+			if (!sCandidate.contains('/') && !sCandidate.contains('\\')) continue;
+			QString sPath = sCandidate;
+			if (pContentMgr)
+			{
+				const QString sRelative = pContentMgr->getRelativePath(sPath, true);
+				if (!sRelative.isEmpty()) sPath = sRelative;
+			}
+			appendUnique(m_aProvenanceFiles, sPath);
+		}
+	}
+#endif
+
+	// 2. Content database first: it is what the Smart Content pane shows and it knows every installed product.
+	QMap<QString, int> mTokenToIndex; // dedupe products across files
+	auto findOrAddProduct = [&](const QString& sName, const QString& sStore, const QString& sToken, const QString& sGuid, const QStringList& aArtists) -> ProvenanceProduct&
+	{
+		const QString sKey = sToken.isEmpty() ? (sStore + "|" + sName) : (sStore + "|" + sToken);
+		if (!mTokenToIndex.contains(sKey))
+		{
+			ProvenanceProduct product;
+			product.sName = sName;
+			product.sStore = sStore;
+			product.sToken = sToken;
+			product.sGuid = sGuid;
+			product.aArtists = aArtists;
+			product.sReadMeUrl = readMeUrlForToken(sToken);
+			product.bDazOriginal = isDazOriginalArtist(aArtists);
+			m_aProvenance.append(product);
+			mTokenToIndex.insert(sKey, m_aProvenance.size() - 1);
+		}
+		return m_aProvenance[mTokenToIndex[sKey]];
+	};
+
+	int nFromCms = 0;
+	QStringList aUnresolvedFiles = m_aProvenanceFiles;
+#ifdef DTU_DAZ6
+	if (DzAssetMgr* pAssetMgr = dzApp->getAssetMgr())
+	{
+		for (const QString& sFile : m_aProvenanceFiles)
+		{
+			// The database keys files without a leading slash; try the path as given, then normalized.
+			QVariantList aFound = pAssetMgr->findProductsForFile(sFile);
+			if (aFound.isEmpty())
+			{
+				QString sNoSlash = sFile;
+				while (sNoSlash.startsWith('/')) sNoSlash.remove(0, 1);
+				if (sNoSlash != sFile) aFound = pAssetMgr->findProductsForFile(sNoSlash);
+			}
+			for (const QVariant& vProduct : aFound)
+			{
+				DzProductAssetContainer* pProduct = nullptr;
+				if (vProduct.canConvert<DzProductAssetContainerPtr>())
+				{
+					pProduct = vProduct.value<DzProductAssetContainerPtr>().get();
+				}
+				if (pProduct == nullptr && vProduct.canConvert<QObject*>())
+				{
+					pProduct = qobject_cast<DzProductAssetContainer*>(vProduct.value<QObject*>());
+				}
+				if (pProduct == nullptr)
+				{
+					continue;
+				}
+				ProvenanceProduct& product = findOrAddProduct(pProduct->getTitle(), pProduct->getStore(), pProduct->getToken(), pProduct->getGUID(), pProduct->getArtistNames());
+				appendUnique(product.aFiles, sFile);
+				aUnresolvedFiles.removeAll(sFile);
+				nFromCms++;
+			}
+		}
+	}
+#endif
+
+	// 3. Fallback for files the database did not attribute: the per-product metadata files under
+	//    <content dir>/Runtime/Support, which list every file each product installs.
+	int nFromDsx = 0;
+	if (!aUnresolvedFiles.isEmpty() && pContentMgr)
+	{
+		QList<SupportDsxProduct> aDsxProducts;
+		for (int nDir = 0; nDir < pContentMgr->getNumContentDirectories(); nDir++)
+		{
+			const QString sSupportDir = pContentMgr->getContentDirectoryPath(nDir) + "/Runtime/Support";
+			QDirIterator itFiles(sSupportDir, QStringList() << "*.dsx", QDir::Files);
+			while (itFiles.hasNext())
+			{
+				readSupportDsx(itFiles.next(), aDsxProducts);
+			}
+		}
+		for (const QString& sFile : aUnresolvedFiles)
+		{
+			const QString sNormalized = normalizeContentPath(sFile);
+			for (const SupportDsxProduct& dsx : aDsxProducts)
+			{
+				if (dsx.aFiles.contains(sNormalized))
+				{
+					ProvenanceProduct& product = findOrAddProduct(dsx.sName, dsx.sStore, dsx.sToken, dsx.sGuid, dsx.aArtists);
+					appendUnique(product.aFiles, sFile);
+					nFromDsx++;
+				}
+			}
+		}
+	}
+
+	// 4. The product that owns the exported node's own file is the primary one: first in the list, and the
+	//    "Product Name" the DTU header carries.
+	if (!sPrimaryFile.isEmpty())
+	{
+		for (int i = 1; i < m_aProvenance.size(); i++)
+		{
+			for (const QString& sFile : m_aProvenance[i].aFiles)
+			{
+				if (normalizeContentPath(sFile) == sPrimaryFile)
+				{
+					m_aProvenance.move(i, 0);
+					i = m_aProvenance.size();
+					break;
+				}
+			}
+		}
+	}
+
+	if (nFromCms > 0) m_sProvenanceSource = "CMS";
+	else if (nFromDsx > 0) m_sProvenanceSource = "SupportDSX";
+	else m_sProvenanceSource = "None";
+
+	// Log enough that a failed lookup is diagnosable from the Daz Studio log alone.
+	dzApp->log(QString("DazBridge Provenance: node '%1' - %2 file(s) considered, %3 product(s), source %4 (cms hits %5, dsx hits %6)")
+		.arg(pRootNode->getLabel()).arg(m_aProvenanceFiles.size()).arg(m_aProvenance.size()).arg(m_sProvenanceSource).arg(nFromCms).arg(nFromDsx));
+	for (const ProvenanceProduct& product : m_aProvenance)
+	{
+		dzApp->log(QString("DazBridge Provenance:   %1 [%2 %3] by %4%5 - %6")
+			.arg(product.sName).arg(product.sStore).arg(product.sToken).arg(product.aArtists.join(", "))
+			.arg(product.bDazOriginal ? " (Daz Original)" : "").arg(product.sReadMeUrl));
+	}
+	if (m_aProvenance.isEmpty())
+	{
+		for (const QString& sFile : m_aProvenanceFiles)
+		{
+			dzApp->log(QString("DazBridge Provenance:   unresolved file: %1").arg(sFile));
+		}
+	}
+}
+
+void DzBridgeAction::writeProvenance(DzJsonWriter& writer)
+{
+	writer.addMember("Provenance Source", m_sProvenanceSource);
+	writer.startMemberArray("Provenance", true);
+	for (const ProvenanceProduct& product : m_aProvenance)
+	{
+		writer.startObject(true);
+		writer.addMember("Product Name", product.sName);
+		writer.addMember("Store", product.sStore);
+		writer.addMember("Product Token", product.sToken);
+		writer.addMember("Product GUID", product.sGuid);
+		writer.addMember("Read Me URL", product.sReadMeUrl);
+		writer.addMember("Daz Original", product.bDazOriginal);
+		writer.startMemberArray("Artists", true);
+		for (const QString& sArtist : product.aArtists)
+		{
+			writer.addItem(sArtist);
+		}
+		writer.finishArray();
+		writer.startMemberArray("Files", true);
+		for (const QString& sFile : product.aFiles)
+		{
+			writer.addItem(sFile);
+		}
+		writer.finishArray();
+		writer.finishObject();
+	}
+	writer.finishArray();
+	writer.startMemberArray("Provenance Files Considered", true);
+	for (const QString& sFile : m_aProvenanceFiles)
+	{
+		writer.addItem(sFile);
+	}
+	writer.finishArray();
 }
 
 // Write out all the surface properties
