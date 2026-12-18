@@ -42,6 +42,13 @@
 #ifdef __APPLE__
 #define CPP_PLUGIN_DEFINITION DZ_PLUGIN_DEFINITION
 #elif defined(DTU_DAZ6)
+// Daz Studio 6.26 and later read this tag from the DLL before loading it, and skip a
+// DLL without one. The 6.25 SDK has no such macro and its app does not look for a tag.
+#ifdef DZ_PLUGIN_SDK_VERSION_TAG
+#define DTU_PLUGIN_SDK_VERSION_TAG() DZ_PLUGIN_SDK_VERSION_TAG()
+#else
+#define DTU_PLUGIN_SDK_VERSION_TAG()
+#endif
 // Daz Studio 6: the SDK's class-factory macros call getPluginInternal(), and the
 // plugin definition is expected to run finishSetup() via getFinalPluginDefinition().
 // Keep extern "C" exports so getSDKVersion/getPluginDefinition stay undecorated.
@@ -66,6 +73,7 @@ BOOL WINAPI DllMain( HINSTANCE hinstDLL, ULONG fdwReason, LPVOID lpvReserved )	\
 	return TRUE;				\
 } \
  \
+DTU_PLUGIN_SDK_VERSION_TAG() \
 extern "C" __declspec(dllexport) DzVersion getSDKVersion() { return DZ_SDK_VERSION; } \
 extern "C" __declspec(dllexport) DzPlugin *getPluginDefinition() { return getFinalPluginDefinition(); }
 #else
